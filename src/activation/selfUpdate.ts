@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeFileSync, readFileSync, statSync } from "node:fs";
-import { UpdateClient, isNewer } from "../update/client";
+import { UpdateClient, isNewer, MIN_VSIX_BYTES } from "../update/client";
 import { timeoutFetch } from "../util/http";
 import { buildVersion } from "../buildinfo";
 import { dlog } from "../log";
@@ -131,6 +131,15 @@ export function setupSelfUpdate(
         localMtime = curr.mtimeMs;
         try {
           const bytes = readFileSync(localVsixPath);
+          // Minimum-size sanity, matching the remote path's MIN_VSIX_BYTES gate
+          // (checkOnceInner): a truncated/garbage/empty file must not reach
+          // installExtension. The remote path already rejects sub-threshold
+          // bytes; the local watcher had no such floor.
+          if (bytes.length < MIN_VSIX_BYTES) {
+            dlog("ext", "selfupdate.local.toosmall",
+              { path: localVsixPath, bytes: bytes.length });
+            return;
+          }
           dlog("ext", "selfupdate.local", { path: localVsixPath, bytes: bytes.length });
           void installVsix(bytes.buffer.slice(
             bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);

@@ -77,7 +77,7 @@ export function isNewer(a: string, b: string): boolean {
 //    The flag is OFF by default so existing deployments keep working
 //    until a key story is set up (see docs/runbooks/extension-signing.md
 //    when it lands as part of the wave-2A-F01 operational follow-up).
-const MIN_VSIX_BYTES = 10 * 1024;
+export const MIN_VSIX_BYTES = 10 * 1024;
 
 declare const __MANIFEST_PUBKEY_PEM__: string | undefined;
 
