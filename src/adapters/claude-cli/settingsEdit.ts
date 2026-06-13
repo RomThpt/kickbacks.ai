@@ -29,7 +29,35 @@ function stripJsonc(src: string): string {
     if (c === "*" && n === "/") { ctx = "code"; i += 2; continue; }
     i++;
   }
-  return out.replace(/,(\s*[}\]])/g, "$1");
+  return dropTrailingCommas(out);
+}
+
+/** Drop a comma that is immediately followed (after whitespace only) by a
+ *  closing `}`/`]`, but ONLY in code context. The prior global regex
+ *  `,(\s*[}\]])` was not string-aware, so a comma inside a JSON string value
+ *  ending in `,]`/`,}` (e.g. an awk/jq statusLine command) was silently
+ *  deleted before JSON.parse — corrupting the captured value the CLI adapter
+ *  later restores into the user's settings.json. `out` here is already
+ *  comment-free, so only string context must be tracked. */
+function dropTrailingCommas(s: string): string {
+  let out = "", inStr = false, i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (inStr) {
+      out += c;
+      if (c === "\\") { out += s[i + 1] ?? ""; i += 2; continue; }
+      if (c === '"') inStr = false;
+      i++; continue;
+    }
+    if (c === '"') { inStr = true; out += c; i++; continue; }
+    if (c === ",") {
+      let j = i + 1;
+      while (j < s.length && /\s/.test(s[j])) j++;
+      if (j < s.length && (s[j] === "}" || s[j] === "]")) { i++; continue; }
+    }
+    out += c; i++;
+  }
+  return out;
 }
 
 export function parseable(src: string): boolean {
