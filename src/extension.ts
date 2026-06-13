@@ -48,8 +48,7 @@ import { SessionState } from "./sessionState";
 import { watchFile as nodeWatchFile, readFileSync, statSync } from "node:fs";
 import { reloadSentinelPath, parseSentinel, decideReload } from "./reloadSignal";
 import { readConfig, resolveBackendBase, resolveUpdateBase, configPath,
-  ensureConfigFile, DEFAULT_POLL_MS } from "./config";
-import { isLoopbackBase } from "./util/loopback";
+  ensureConfigFile, DEFAULT_POLL_MS, refuseNonLoopbackHttp } from "./config";
 import { errMsg } from "./util/errMsg";
 
 const CFG = readConfig();
@@ -57,19 +56,28 @@ const CFG = readConfig();
 const BASE = (() => {
   const v = resolveBackendBase(CFG,
     process.env.KICKBACKS_BASE || process.env.VIBE_ADS_BASE);
-  if (v.startsWith("http://")) {
-    const looplike = isLoopbackBase(v);
-    if (!looplike) {
-      // eslint-disable-next-line no-console
-      console.error(`Kickbacks: refusing non-loopback HTTP base "${v}". ` +
-        `Set VIBE_ADS_BASE (or ~/.vibe-ads/config.json) to https://...`);
-      return "https://invalid.example.invalid";
-    }
+  const guarded = refuseNonLoopbackHttp(v);
+  if (guarded !== v) {
+    // eslint-disable-next-line no-console
+    console.error(`Kickbacks: refusing non-loopback HTTP base "${v}". ` +
+      `Set VIBE_ADS_BASE (or ~/.vibe-ads/config.json) to https://...`);
   }
-  return v;
+  return guarded;
 })();
 
-const UPDATE_BASE = resolveUpdateBase(CFG, process.env.KICKBACKS_UPDATE_BASE);
+// Self-update fetches + installs executable VSIX bytes, so the update base
+// must get the SAME non-loopback-cleartext refusal as the API base — otherwise
+// a configured/MITM'd http update channel ships code over plaintext.
+const UPDATE_BASE = (() => {
+  const v = resolveUpdateBase(CFG, process.env.KICKBACKS_UPDATE_BASE);
+  const guarded = refuseNonLoopbackHttp(v);
+  if (guarded !== v) {
+    // eslint-disable-next-line no-console
+    console.error(`Kickbacks: refusing non-loopback HTTP update base "${v}". ` +
+      `Set KICKBACKS_UPDATE_BASE (or ~/.vibe-ads/config.json updateBaseUrl) to https://...`);
+  }
+  return guarded;
+})();
 
 // Client-environment fingerprint sent on every metrics beacon so the backend
 // can segment ad traffic by client type (admin Traffic). Transparent and

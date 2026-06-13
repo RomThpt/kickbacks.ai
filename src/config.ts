@@ -16,6 +16,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { isLoopbackBase } from "./util/loopback";
 
 export interface VibeAdsConfig {
   backendBaseUrl: string;
@@ -103,6 +104,21 @@ export function resolveBackendBase(cfg: VibeAdsConfig, env: string | undefined):
   if (cfg.backendBaseUrl) return cfg.backendBaseUrl;
   if (env) return env;
   return DEFAULT_BACKEND_BASE;
+}
+
+/** Sentinel returned for a refused cleartext base — a guaranteed-unreachable
+ *  https host, so a refused base never speaks plaintext to a remote server. */
+export const UNREACHABLE_HTTPS_SENTINEL = "https://invalid.example.invalid";
+
+/** Refuse a non-loopback cleartext `http://` base: returns the unreachable
+ *  https sentinel for a non-loopback http URL, otherwise the base unchanged.
+ *  Applied to BOTH the API base and the self-update base so neither channel
+ *  ever fetches over cleartext from a remote host (loopback http stays allowed
+ *  for dev). */
+export function refuseNonLoopbackHttp(base: string): string {
+  return base.startsWith("http://") && !isLoopbackBase(base)
+    ? UNREACHABLE_HTTPS_SENTINEL
+    : base;
 }
 
 const DEFAULT_UPDATE_BASE = "https://kickbacks-public-gmdaqm2c7q-uw.a.run.app";
